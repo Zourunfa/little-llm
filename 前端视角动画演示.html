@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 从零实现 — 前端视角动画演示</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #a78bfa;
+    --accent3: #34d399;
+    --accent4: #fb923c;
+    --accent5: #f472b6;
+    --danger: #f87171;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== Header / Navigation ===== */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+  }
+  .header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .slide-nav {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .slide-nav button {
+    background: var(--border);
+    border: none;
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .slide-nav button:hover { background: var(--accent); color: var(--bg); }
+  .slide-nav .counter { color: var(--text-dim); font-size: 13px; min-width: 60px; text-align: center; }
+
+  /* ===== Slide Container ===== */
+  .slide-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: 32px 48px;
+    overflow-y: auto;
+  }
+  .slide.active { display: flex; flex-direction: column; }
+
+  .slide-title {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .slide-subtitle {
+    font-size: 14px;
+    color: var(--text-dim);
+    margin-bottom: 28px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ===== Common Components ===== */
+  .analogy-box {
+    background: linear-gradient(135deg, rgba(56,189,248,0.1), rgba(167,139,250,0.1));
+    border: 1px solid rgba(56,189,248,0.3);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+  }
+  .analogy-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  .code-block {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    overflow-x: auto;
+    margin: 12px 0;
+  }
+  .code-block .comment { color: #8b949e; }
+  .code-block .keyword { color: #ff7b72; }
+  .code-block .string { color: #a5d6ff; }
+  .code-block .func { color: #d2a8ff; }
+  .code-block .const { color: #79c0ff; }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    flex: 1;
+    min-height: 0;
+  }
+  .col { overflow: hidden; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .tag-ai { background: rgba(251,146,60,0.2); color: var(--accent4); }
+  .tag-fe { background: rgba(52,211,153,0.2); color: var(--accent3); }
+
+  /* ===== Slide 1: Overview ===== */
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .overview-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+    transition: all 0.3s;
+    cursor: default;
+  }
+  .overview-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(56,189,248,0.15);
+  }
+  .overview-card .icon { font-size: 32px; margin-bottom: 10px; }
+  .overview-card h3 { font-size: 14px; margin-bottom: 6px; }
+  .overview-card p { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+
+  .flow-demo {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .flow-step {
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.3;
+    transform: scale(0.95);
+    transition: all 0.4s ease;
+  }
+  .flow-step.visible {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .flow-arrow {
+    color: var(--text-dim);
+    font-size: 18px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .flow-arrow.visible { opacity: 1; }
+  .step-1 { background: rgba(251,146,60,0.2); color: var(--accent4); }
+  .step-2 { background: rgba(56,189,248,0.2); color: var(--accent); }
+  .step-3 { background: rgba(167,139,250,0.2); color: var(--accent2); }
+  .step-4 { background: rgba(52,211,153,0.2); color: var(--accent3); }
+  .step-5 { background: rgba(244,114,182,0.2); color: var(--accent5); }
+
+  /* ===== Slide 2: Tokenizer ===== */
+  .tokenizer-demo {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    min-height: 260px;
+    position: relative;
+  }
+  .token-input {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .token-char {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: rgba(251,146,60,0.2);
+    color: var(--accent4);
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: 600;
+    transform: scale(0);
+    transition: all 0.3s ease;
+  }
+  .token-char.visible { transform: scale(1); }
+  .token-char.merged {
+    background: rgba(56,189,248,0.2);
+    color: var(--accent);
+  }
+  .token-char.merged2 {
+    background: rgba(167,139,250,0.2);
+    color: var(--accent2);
+  }
+  .token-id-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .token-id {
+    padding: 4px 12px;
+    background: rgba(52,211,153,0.2);
+    color: var(--accent3);
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.3s ease;
+  }
+  .token-id.visible { opacity: 1; transform: translateY(0); }
+  .token-id .label {
+    font-size: 10px;
+    color: var(--text-dim);
+    display: block;
+    text-align: center;
+  }
+
+  .btn-play {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    padding: 8px 20px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 16px;
+  }
+  .btn-play:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(56,189,248,0.3); }
+  .btn-play:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ===== Slide 3: Embedding ===== */
+  .embedding-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .embed-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    transform: translateX(-20px);
+    transition: all 0.5s ease;
+  }
+  .embed-row.visible { opacity: 1; transform: translateX(0); }
+  .embed-token {
+    min-width: 50px;
+    text-align: center;
+    padding: 6px 12px;
+    background: rgba(251,146,60,0.2);
+    color: var(--accent4);
+    border-radius: 6px;
+    font-family: monospace;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .embed-arrow { color: var(--text-dim); }
+  .embed-bars {
+    display: flex;
+    gap: 2px;
+    flex: 1;
+    align-items: flex-end;
+    height: 40px;
+  }
+  .embed-bar {
+    flex: 1;
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    transition: height 0.5s ease;
+  }
+
+  /* ===== Slide 4: Attention ===== */
+  .attention-viz {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .attn-tokens {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .attn-token {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 18px;
+    position: relative;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .attn-token:hover { transform: scale(1.1); }
+  .attn-token.highlight {
+    box-shadow: 0 0 20px rgba(56,189,248,0.5);
+    transform: scale(1.1);
+  }
+
+  .attn-matrix {
+    display: grid;
+    gap: 3px;
+    margin-top: 16px;
+  }
+  .attn-cell {
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    transition: all 0.3s;
+    opacity: 0;
+  }
+  .attn-cell.visible { opacity: 1; }
+  .attn-cell.masked {
+    background: rgba(248,113,113,0.15) !important;
+    color: var(--danger) !important;
+  }
+
+  .attn-explain {
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: rgba(56,189,248,0.1);
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  /* ===== Slide 5: RoPE ===== */
+  .rope-viz {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .rope-circle-container {
+    position: relative;
+    width: 280px;
+    height: 280px;
+  }
+  .rope-circle-container svg {
+    width: 100%;
+    height: 100%;
+  }
+  .rope-info {
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  /* ===== Slide 6: Block / Transformer ===== */
+  .block-diagram {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+  .block-node {
+    padding: 10px 24px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    min-width: 200px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.4s ease;
+  }
+  .block-node.visible { opacity: 1; transform: translateY(0); }
+  .block-node:hover { transform: scale(1.05); }
+
+  .block-connector {
+    width: 2px;
+    height: 20px;
+    background: var(--border);
+    margin: 0;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .block-connector.visible { opacity: 1; }
+
+  .block-plus {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent3);
+    color: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+    opacity: 0;
+    transition: all 0.3s;
+  }
+  .block-plus.visible { opacity: 1; }
+
+  .residual-line {
+    position: absolute;
+    border: 2px dashed rgba(52,211,153,0.5);
+    border-left: none;
+    border-bottom: none;
+    border-radius: 0 12px 0 0;
+  }
+
+  /* ===== Slide 7: Training Loop ===== */
+  .training-loop {
+    position: relative;
+    width: 100%;
+    max-width: 500px;
+    aspect-ratio: 1;
+    margin: 0 auto;
+  }
+  .training-loop svg { width: 100%; height: 100%; }
+
+  .loop-step {
+    position: absolute;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.3s;
+  }
+  .loop-step.pulse {
+    animation: pulse 0.8s ease;
+  }
+  @keyframes pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+
+  .loss-chart {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .loss-chart h4 { font-size: 13px; margin-bottom: 12px; color: var(--text-dim); }
+  #lossCanvas {
+    flex: 1;
+    width: 100%;
+  }
+
+  /* ===== Slide 8: Generation ===== */
+  .gen-demo {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    font-family: monospace;
+    font-size: 16px;
+    line-height: 2;
+    min-height: 120px;
+  }
+  .gen-token {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin: 2px;
+    transition: all 0.3s;
+  }
+  .gen-token.input { background: rgba(56,189,248,0.15); color: var(--accent); }
+  .gen-token.generated {
+    background: rgba(52,211,153,0.15);
+    color: var(--accent3);
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .gen-controls {
+    display: flex;
+    gap: 16px;
+    margin-top: 16px;
+    align-items: center;
+  }
+  .gen-controls label { font-size: 12px; color: var(--text-dim); }
+  .gen-controls input[type="range"] {
+    flex: 1;
+    max-width: 150px;
+    accent-color: var(--accent);
+  }
+  .gen-controls .val {
+    font-family: monospace;
+    color: var(--accent);
+    font-size: 13px;
+    min-width: 30px;
+  }
+
+  /* ===== Slide 9: Mapping Table ===== */
+  .mapping-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .mapping-table th {
+    text-align: left;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-bottom: 2px solid var(--border);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+  }
+  .mapping-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.2s;
+  }
+  .mapping-table tr:hover td {
+    background: rgba(56,189,248,0.05);
+  }
+  .mapping-table .ai-col { color: var(--accent4); font-weight: 500; }
+  .mapping-table .fe-col { color: var(--accent3); font-weight: 500; }
+  .mapping-table .desc-col { color: var(--text-dim); }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 768px) {
+    .slide { padding: 20px; }
+    .two-col { grid-template-columns: 1fr; }
+    .overview-grid { grid-template-columns: 1fr 1fr; }
+    .slide-title { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>LLM from Scratch — 前端视角动画演示</h1>
+  <div class="slide-nav">
+    <button onclick="prevSlide()">&larr; 上一页</button>
+    <span class="counter" id="counter">1 / 9</span>
+    <button onclick="nextSlide()">下一页 &rarr;</button>
+  </div>
+</div>
+
+<div class="slide-container">
+
+  <!-- ==================== Slide 1: Overview ==================== -->
+  <div class="slide active" id="slide-1">
+    <div class="slide-title">这个项目在干什么？</div>
+    <div class="slide-subtitle">类比：不使用 React/Vue，手写一个完整的前端框架</div>
+
+    <div class="overview-grid">
+      <div class="overview-card">
+        <div class="icon">&#x1F4D6;</div>
+        <h3>Tokenizer</h3>
+        <p>类似 <code>JSON.parse()</code><br>把文本切成数字</p>
+      </div>
+      <div class="overview-card">
+        <div class="icon">&#x1F4CD;</div>
+        <h3>Embedding</h3>
+        <p>类似 CSS class 映射<br>数字 → 向量</p>
+      </div>
+      <div class="overview-card">
+        <div class="icon">&#x1F441;</div>
+        <h3>Attention</h3>
+        <p>类似 React Context<br>组件间共享信息</p>
+      </div>
+      <div class="overview-card">
+        <div class="icon">&#x1F504;</div>
+        <h3>Transformer Block</h3>
+        <p>类似组件嵌套<br>Attention + FFN</p>
+      </div>
+      <div class="overview-card">
+        <div class="icon">&#x1F4CA;</div>
+        <h3>Training Loop</h3>
+        <p>类似 开发→测试→修复<br>迭代优化参数</p>
+      </div>
+      <div class="overview-card">
+        <div class="icon">&#x2728;</div>
+        <h3>Generation</h3>
+        <p>类似智能输入框<br>逐字预测下一个词</p>
+      </div>
+    </div>
+
+    <div class="analogy-box">
+      <div class="analogy-label">数据流动画</div>
+      <div class="flow-demo" id="flow-demo">
+        <div class="flow-step step-1" id="fs-1">用户输入文字</div>
+        <div class="flow-arrow" id="fa-1">&rarr;</div>
+        <div class="flow-step step-2" id="fs-2">Tokenizer 分词</div>
+        <div class="flow-arrow" id="fa-2">&rarr;</div>
+        <div class="flow-step step-3" id="fs-3">Embedding 向量化</div>
+        <div class="flow-arrow" id="fa-3">&rarr;</div>
+        <div class="flow-step step-4" id="fs-4">Transformer 处理</div>
+        <div class="flow-arrow" id="fa-4">&rarr;</div>
+        <div class="flow-step step-5" id="fs-5">预测下一个词</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 2: Tokenizer ==================== -->
+  <div class="slide" id="slide-2">
+    <div class="slide-title">Tokenizer — 智能分词器</div>
+    <div class="slide-subtitle">类比：一个比 <code>string.split()</code> 更智能的文本切割函数（BPE 算法）</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">前端类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            BPE 就像前端的 <strong>代码分割（Code Splitting）</strong>——不是按固定规则切割，而是按"哪些字符经常一起出现"来智能打包。<br><br>
+            词表 = 所有合法 token 的枚举字典，类似 TypeScript 的 <code>enum</code>
+          </p>
+        </div>
+        <div class="code-block">
+<span class="comment">// 普通分词 — 按空格切</span>
+<span class="string">"hello world"</span>.split(<span class="string">" "</span>)
+<span class="comment">// → ["hello", "world"]</span>
+
+<span class="comment">// BPE 分词 — 按频率智能切</span>
+<span class="string">"hello world"</span>
+<span class="comment">// → [104, 432, 87]  每个数字 = 词表索引</span>
+        </div>
+      </div>
+      <div class="col">
+        <div class="tokenizer-demo" id="tokenizer-demo">
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">
+            点击播放，观看 "hello" 的 BPE 合并过程
+          </div>
+          <div class="token-input" id="token-chars"></div>
+          <div style="text-align:center;margin:8px 0;">
+            <span id="merge-status" style="font-size:13px;color:var(--accent);opacity:0;transition:opacity 0.3s;"></span>
+          </div>
+          <div class="token-id-row" id="token-ids"></div>
+          <button class="btn-play" id="btn-tokenize" onclick="runTokenizerDemo()">▶ 播放动画</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 3: Embedding ==================== -->
+  <div class="slide" id="slide-3">
+    <div class="slide-title">Embedding — 词嵌入</div>
+    <div class="slide-subtitle">类比：把枚举值映射为样式对象（Token ID → 512维浮点数组）</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">前端类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            就像 CSS Module 的 class → style 映射：<br>
+            <code>"primary" → { color: '#007bff', padding: '8px' }</code><br><br>
+            Embedding 把每个 token ID 映射为 512 个浮点数。<br>
+            这 512 个数编码了词的"语义"——意思相近的词，向量也相近。
+          </p>
+        </div>
+        <div class="code-block">
+<span class="comment">// Embedding = 查找表</span>
+<span class="keyword">const</span> embedding = {
+  <span class="const">104</span>: [<span class="const">0.12</span>, <span class="const">-0.34</span>, <span class="const">0.56</span>, ...],  <span class="comment">// 512个</span>
+  <span class="const">432</span>: [<span class="const">-0.78</span>, <span class="const">0.91</span>, <span class="const">-0.23</span>, ...],
+}
+
+<span class="comment">// forward = 查表</span>
+<span class="keyword">function</span> <span class="func">forward</span>(tokenIds) {
+  <span class="keyword">return</span> tokenIds.<span class="func">map</span>(id => embedding[id])
+}
+        </div>
+      </div>
+      <div class="col">
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">
+          每个 token 变成一组浮点数（简化为 16 维展示）
+        </div>
+        <div class="embedding-grid" id="embedding-grid"></div>
+        <button class="btn-play" onclick="runEmbeddingDemo()">▶ 播放动画</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 4: Attention ==================== -->
+  <div class="slide" id="slide-4">
+    <div class="slide-title">Attention — 注意力机制</div>
+    <div class="slide-subtitle">类比：React 的 Context + useSelector — 每个 token "看"其他 token，决定关注谁</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">前端类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            <strong>Attention</strong> ≈ 每个组件读取全局 Context，但给不同数据加权。<br><br>
+            <strong>Causal（因果）</strong> = 只能读已经 mounted 的组件的 state。<br>
+            <strong>Multi-Head</strong> = 同时用 16 个不同的 selector 查询，最后合并结果。
+          </p>
+        </div>
+        <div class="code-block">
+<span class="comment">// 注意力的简化前端代码</span>
+<span class="keyword">function</span> <span class="func">Attention</span>({ tokens, myIndex }) {
+  <span class="comment">// 1. 打分：我跟其他 token 多相关？</span>
+  <span class="keyword">const</span> scores = tokens.<span class="func">map</span>((t, i) =>
+    i <= myIndex       <span class="comment">// causal: 只看前面</span>
+      ? <span class="func">dotProduct</span>(tokens[myIndex], t)
+      : <span class="const">-Infinity</span>      <span class="comment">// 未来的 token → 屏蔽</span>
+  )
+  <span class="comment">// 2. 归一化 → 百分比权重</span>
+  <span class="keyword">const</span> weights = <span class="func">softmax</span>(scores)
+  <span class="comment">// 3. 加权求和</span>
+  <span class="keyword">return</span> <span class="func">weightedSum</span>(tokens, weights)
+}
+        </div>
+      </div>
+      <div class="col">
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">
+          注意力矩阵：颜色越亮 = 关注度越高。红色 = 被屏蔽（因果遮蔽）
+        </div>
+        <div class="attention-viz">
+          <div class="attn-tokens" id="attn-tokens"></div>
+          <div class="attn-matrix" id="attn-matrix"></div>
+          <div class="attn-explain" id="attn-explain">
+            点击「播放动画」查看注意力矩阵的生成过程
+          </div>
+        </div>
+        <button class="btn-play" onclick="runAttentionDemo()">▶ 播放动画</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 5: RoPE ==================== -->
+  <div class="slide" id="slide-5">
+    <div class="slide-title">RoPE — 旋转位置编码</div>
+    <div class="slide-subtitle">类比：CSS <code>position: relative</code> — 给每个 token 标注"你在第几个位置"</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">前端类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            DOM 节点在 HTML 里有天然顺序，但 Attention 看到的只是"一组向量"——它不知道谁在前谁在后。<br><br>
+            RoPE 给每个向量施加 <strong>旋转（rotate）</strong>，位置不同角度不同。<br>
+            就像 CSS <code>transform: rotate()</code>，每个元素旋转不同角度，就能区分彼此。
+          </p>
+        </div>
+        <div class="code-block">
+<span class="comment">// RoPE 的直觉</span>
+<span class="comment">// position 0: rotate(0°)</span>
+<span class="comment">// position 1: rotate(30°)</span>
+<span class="comment">// position 2: rotate(60°)</span>
+<span class="comment">// ...</span>
+
+<span class="comment">// 两个向量做点积时</span>
+<span class="comment">// 旋转角度差 = 相对位置</span>
+<span class="comment">// → 自带相对位置感知！</span>
+
+<span class="comment">// 类比 DOM:</span>
+<span class="comment">// element.offsetLeft 告诉你位置</span>
+<span class="comment">// RoPE 把这个"位置"编码进向量本身</span>
+        </div>
+      </div>
+      <div class="col" style="display:flex;align-items:center;justify-content:center;">
+        <div class="rope-viz">
+          <div class="rope-circle-container">
+            <svg viewBox="0 0 280 280" id="rope-svg">
+              <circle cx="140" cy="140" r="100" fill="none" stroke="#334155" stroke-width="1" stroke-dasharray="4"/>
+              <circle cx="140" cy="140" r="2" fill="#94a3b8"/>
+            </svg>
+          </div>
+          <div class="rope-info" id="rope-info">
+            点击播放，观看不同位置的旋转向量
+          </div>
+          <button class="btn-play" onclick="runRoPEDemo()">▶ 播放动画</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 6: Transformer Block ==================== -->
+  <div class="slide" id="slide-6">
+    <div class="slide-title">Transformer Block — 组件的 render 函数</div>
+    <div class="slide-subtitle">类比：一个 React 组件的 render = Normalize → Attention（通信）+ Normalize → FFN（处理）</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">React 组件类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            每个 Block 就像一个组件做了两件事：<br>
+            <strong>1. Attention</strong>：和其他组件通信（读 Context）<br>
+            <strong>2. SwiGLU</strong>：自己内部处理数据（setState）<br><br>
+            <strong>残差连接</strong>（x + ...）：保留原始 state，只叠加增量。<br>
+            类似 <code>setState(prev => ({...prev, ...newVal}))</code>
+          </p>
+        </div>
+        <div class="code-block">
+<span class="keyword">function</span> <span class="func">Block</span>({ x }) {
+  <span class="comment">// 第1步：组件间通信</span>
+  <span class="keyword">const</span> attn = <span class="func">Attention</span>(<span class="func">RMSNorm</span>(x))
+  x = <span class="func">merge</span>(x, attn)     <span class="comment">// 残差</span>
+
+  <span class="comment">// 第2步：自身数据处理</span>
+  <span class="keyword">const</span> ffn = <span class="func">SwiGLU</span>(<span class="func">RMSNorm</span>(x))
+  x = <span class="func">merge</span>(x, ffn)      <span class="comment">// 残差</span>
+
+  <span class="keyword">return</span> x
+}
+        </div>
+      </div>
+      <div class="col" style="display:flex;align-items:center;justify-content:center;">
+        <div class="block-diagram" id="block-diagram">
+          <div class="block-node" id="bn-0" style="background:rgba(251,146,60,0.2);color:var(--accent4);">Input x</div>
+          <div class="block-connector" id="bc-1"></div>
+          <div class="block-node" id="bn-1" style="background:rgba(56,189,248,0.15);color:var(--accent);font-size:12px;">RMSNorm</div>
+          <div class="block-connector" id="bc-2"></div>
+          <div class="block-node" id="bn-2" style="background:rgba(167,139,250,0.2);color:var(--accent2);">Multi-Head Attention + RoPE</div>
+          <div class="block-connector" id="bc-3"></div>
+          <div class="block-plus" id="bp-1">+</div>
+          <div class="block-connector" id="bc-4"></div>
+          <div class="block-node" id="bn-3" style="background:rgba(56,189,248,0.15);color:var(--accent);font-size:12px;">RMSNorm</div>
+          <div class="block-connector" id="bc-5"></div>
+          <div class="block-node" id="bn-4" style="background:rgba(52,211,153,0.2);color:var(--accent3);">SwiGLU Feed-Forward</div>
+          <div class="block-connector" id="bc-6"></div>
+          <div class="block-plus" id="bp-2">+</div>
+          <div class="block-connector" id="bc-7"></div>
+          <div class="block-node" id="bn-5" style="background:rgba(244,114,182,0.2);color:var(--accent5);">Output x</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 7: Training Loop ==================== -->
+  <div class="slide" id="slide-7">
+    <div class="slide-title">Training Loop — 训练循环</div>
+    <div class="slide-subtitle">类比：开发 → 测试 → 修 Bug → 再测试（循环 4200 次）</div>
+
+    <div class="two-col">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">开发迭代类比</div>
+          <p style="font-size:14px;line-height:1.7;">
+            <strong>Forward</strong> = 在浏览器看效果<br>
+            <strong>Loss</strong> = 和设计稿对比，打分<br>
+            <strong>Backward</strong> = 分析哪里不对（git blame）<br>
+            <strong>Gradient Clip</strong> = 别一次改太多代码<br>
+            <strong>Optimizer Step</strong> = 提交修改<br>
+            <strong>LR Schedule</strong> = 开始大胆改，后期微调
+          </p>
+        </div>
+        <div class="code-block">
+<span class="keyword">for</span> (step = <span class="const">0</span>; step < <span class="const">4200</span>; step++) {
+  prediction = <span class="func">model</span>(input)        <span class="comment">// 渲染</span>
+  loss = <span class="func">compare</span>(prediction, ans) <span class="comment">// 打分</span>
+  gradient = <span class="func">backward</span>(loss)        <span class="comment">// 分析</span>
+  gradient = <span class="func">clip</span>(gradient)          <span class="comment">// 别改太猛</span>
+  <span class="func">update</span>(model, gradient)      <span class="comment">// 提交</span>
+}
+        </div>
+      </div>
+      <div class="col">
+        <div class="loss-chart">
+          <h4>Loss 曲线（类似测试覆盖率上升）</h4>
+          <canvas id="lossCanvas"></canvas>
+        </div>
+        <button class="btn-play" style="margin-top:12px;" onclick="runLossDemo()">▶ 播放 Loss 曲线</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 8: Generation ==================== -->
+  <div class="slide" id="slide-8">
+    <div class="slide-title">Generation — 文本生成</div>
+    <div class="slide-subtitle">类比：VS Code Copilot — 每次预测一个 token，拼到后面，再预测下一个</div>
+
+    <div class="gen-demo" id="gen-demo">
+      <span style="color:var(--text-dim);font-size:13px;">点击播放，观看逐字生成过程</span>
+    </div>
+    <div class="gen-controls">
+      <div>
+        <label>Temperature</label><br>
+        <input type="range" id="temp-slider" min="0.1" max="2.0" step="0.1" value="0.8">
+        <span class="val" id="temp-val">0.8</span>
+      </div>
+      <div>
+        <label>Top-p</label><br>
+        <input type="range" id="topp-slider" min="0.1" max="1.0" step="0.05" value="0.9">
+        <span class="val" id="topp-val">0.9</span>
+      </div>
+      <button class="btn-play" onclick="runGenerationDemo()">▶ 播放生成</button>
+    </div>
+
+    <div class="two-col" style="margin-top:20px;">
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">Temperature 类比</div>
+          <p style="font-size:13px;line-height:1.6;">
+            <strong>低温度 (0.1)</strong> = 精确模式（搜索引擎自动补全）<br>
+            <strong>高温度 (1.5)</strong> = 创意模式（头脑风暴）
+          </p>
+        </div>
+      </div>
+      <div class="col">
+        <div class="analogy-box">
+          <div class="analogy-label">Top-p 类比</div>
+          <p style="font-size:13px;line-height:1.6;">
+            <strong>Top-p = 0.9</strong> = 只从前 90% 概率累计的候选词中选。<br>
+            类似搜索引擎只返回相关度前 90% 的结果。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Slide 9: Mapping Table ==================== -->
+  <div class="slide" id="slide-9">
+    <div class="slide-title">概念对照速查表</div>
+    <div class="slide-subtitle">AI 术语 ↔ 前端类比 一览</div>
+
+    <table class="mapping-table">
+      <thead>
+        <tr>
+          <th>AI 术语</th>
+          <th>前端类比</th>
+          <th>一句话说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="ai-col">Tokenizer</td><td class="fe-col">JSON.parse()</td><td class="desc-col">把文本拆成数字</td></tr>
+        <tr><td class="ai-col">Embedding</td><td class="fe-col">CSS class → 样式对象</td><td class="desc-col">数字变成向量</td></tr>
+        <tr><td class="ai-col">Linear Layer</td><td class="fe-col">Array.map() + 加权求和</td><td class="desc-col">线性变换</td></tr>
+        <tr><td class="ai-col">RMSNorm</td><td class="fe-col">normalize.css</td><td class="desc-col">统一数值范围</td></tr>
+        <tr><td class="ai-col">RoPE</td><td class="fe-col">CSS position: relative</td><td class="desc-col">标注位置信息</td></tr>
+        <tr><td class="ai-col">Attention</td><td class="fe-col">React Context + useSelector</td><td class="desc-col">组件间信息共享</td></tr>
+        <tr><td class="ai-col">Multi-Head</td><td class="fe-col">多个 CSS 选择器</td><td class="desc-col">多角度观察</td></tr>
+        <tr><td class="ai-col">Causal Mask</td><td class="fe-col">只读已 mounted 组件</td><td class="desc-col">不能看未来</td></tr>
+        <tr><td class="ai-col">SwiGLU</td><td class="fe-col">filter() + reduce() 管道</td><td class="desc-col">过滤 + 变换数据</td></tr>
+        <tr><td class="ai-col">Residual</td><td class="fe-col">Object.assign({}, old, new)</td><td class="desc-col">保留原始信息</td></tr>
+        <tr><td class="ai-col">Block</td><td class="fe-col">React 组件</td><td class="desc-col">注意力 + 前馈</td></tr>
+        <tr><td class="ai-col">Transformer</td><td class="fe-col">组件树</td><td class="desc-col">多层 Block 嵌套</td></tr>
+        <tr><td class="ai-col">Cross Entropy</td><td class="fe-col">测试断言的打分</td><td class="desc-col">预测有多"错"</td></tr>
+        <tr><td class="ai-col">Gradient</td><td class="fe-col">git diff</td><td class="desc-col">该往哪调</td></tr>
+        <tr><td class="ai-col">Optimizer</td><td class="fe-col">HMR 热重载</td><td class="desc-col">自动调参</td></tr>
+        <tr><td class="ai-col">Learning Rate</td><td class="fe-col">调参步子大小</td><td class="desc-col">大改还是小改</td></tr>
+        <tr><td class="ai-col">Training Loop</td><td class="fe-col">开发→测试→修复循环</td><td class="desc-col">迭代优化</td></tr>
+        <tr><td class="ai-col">Checkpoint</td><td class="fe-col">git commit</td><td class="desc-col">保存进度快照</td></tr>
+        <tr><td class="ai-col">Batch</td><td class="fe-col">并发处理多个请求</td><td class="desc-col">批量训练</td></tr>
+        <tr><td class="ai-col">Temperature</td><td class="fe-col">搜索"精确/广泛"模式</td><td class="desc-col">控制随机性</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+// ===== Slide Navigation =====
+let currentSlide = 1;
+const totalSlides = 9;
+
+function showSlide(n) {
+  document.querySelectorAll('.slide').forEach(s => s.classList.remove('active'));
+  document.getElementById('slide-' + n).classList.add('active');
+  document.getElementById('counter').textContent = n + ' / ' + totalSlides;
+  currentSlide = n;
+
+  // Trigger slide-specific animations
+  if (n === 1) runFlowDemo();
+  if (n === 6) runBlockDemo();
+}
+
+function nextSlide() { if (currentSlide < totalSlides) showSlide(currentSlide + 1); }
+function prevSlide() { if (currentSlide > 1) showSlide(currentSlide - 1); }
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+});
+
+// ===== Slide 1: Flow Animation =====
+function runFlowDemo() {
+  const steps = ['fs-1','fa-1','fs-2','fa-2','fs-3','fa-3','fs-4','fa-4','fs-5'];
+  steps.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('visible');
+  });
+  steps.forEach((id, i) => {
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('visible');
+    }, i * 300 + 500);
+  });
+}
+// Auto-run on load
+setTimeout(runFlowDemo, 300);
+
+// ===== Slide 2: Tokenizer Demo =====
+function runTokenizerDemo() {
+  const btn = document.getElementById('btn-tokenize');
+  btn.disabled = true;
+  const charsContainer = document.getElementById('token-chars');
+  const idsContainer = document.getElementById('token-ids');
+  const status = document.getElementById('merge-status');
+
+  charsContainer.innerHTML = '';
+  idsContainer.innerHTML = '';
+  status.style.opacity = 0;
+
+  const word = 'hello';
+  const phases = [
+    { chars: ['h','e','l','l','o'], cls: '', msg: 'Step 1: 每个字节一个 token' },
+    { chars: ['h','e','ll','o'], cls: 'merged', msg: 'Step 2: 合并 "l"+"l" → "ll"' },
+    { chars: ['he','ll','o'], cls: 'merged2', msg: 'Step 3: 合并 "h"+"e" → "he"' },
+    { chars: ['he','ll','o'], cls: 'merged2', msg: 'BPE 完成！→ 查词表得 token IDs' },
+  ];
+
+  let phase = 0;
+  function showPhase() {
+    if (phase >= phases.length) {
+      // Show IDs
+      const ids = [187, 312, 89];
+      ids.forEach((id, i) => {
+        setTimeout(() => {
+          const el = document.createElement('span');
+          el.className = 'token-id';
+          el.innerHTML = id + '<span class="label">id</span>';
+          idsContainer.appendChild(el);
+          requestAnimationFrame(() => el.classList.add('visible'));
+        }, i * 200);
+      });
+      setTimeout(() => { btn.disabled = false; }, ids.length * 200 + 300);
+      return;
+    }
+
+    const p = phases[phase];
+    status.textContent = p.msg;
+    status.style.opacity = 1;
+    charsContainer.innerHTML = '';
+
+    p.chars.forEach((c, i) => {
+      const el = document.createElement('span');
+      el.className = 'token-char';
+      if (p.cls) el.classList.add(p.cls);
+      el.textContent = c;
+      if (c.length > 1) el.style.width = (c.length * 36) + 'px';
+      charsContainer.appendChild(el);
+      setTimeout(() => el.classList.add('visible'), i * 100 + 100);
+    });
+
+    phase++;
+    setTimeout(showPhase, 1200);
+  }
+
+  showPhase();
+}
+
+// ===== Slide 3: Embedding Demo =====
+function runEmbeddingDemo() {
+  const grid = document.getElementById('embedding-grid');
+  grid.innerHTML = '';
+
+  const tokens = [
+    { id: 187, label: 'he', color: '#38bdf8' },
+    { id: 312, label: 'll', color: '#a78bfa' },
+    { id: 89, label: 'o', color: '#34d399' },
+  ];
+
+  tokens.forEach((tok, idx) => {
+    const row = document.createElement('div');
+    row.className = 'embed-row';
+
+    const token = document.createElement('span');
+    token.className = 'embed-token';
+    token.textContent = tok.label;
+    row.appendChild(token);
+
+    const arrow = document.createElement('span');
+    arrow.className = 'embed-arrow';
+    arrow.textContent = '→';
+    row.appendChild(arrow);
+
+    const bars = document.createElement('div');
+    bars.className = 'embed-bars';
+
+    for (let i = 0; i < 16; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'embed-bar';
+      const h = Math.random() * 35 + 5;
+      const alpha = (h / 40 * 0.6 + 0.4).toFixed(2);
+      bar.style.background = tok.color + Math.round(alpha * 255).toString(16).padStart(2, '0');
+      bar.style.height = '2px';
+      bars.appendChild(bar);
+
+      setTimeout(() => { bar.style.height = h + 'px'; }, idx * 200 + i * 40 + 300);
+    }
+
+    row.appendChild(bars);
+    grid.appendChild(row);
+
+    setTimeout(() => row.classList.add('visible'), idx * 200 + 100);
+  });
+}
+
+// ===== Slide 4: Attention Demo =====
+function runAttentionDemo() {
+  const tokensEl = document.getElementById('attn-tokens');
+  const matrixEl = document.getElementById('attn-matrix');
+  const explain = document.getElementById('attn-explain');
+
+  const words = ['The', 'cat', 'sat'];
+  const colors = ['#38bdf8', '#a78bfa', '#34d399'];
+
+  tokensEl.innerHTML = '';
+  matrixEl.innerHTML = '';
+
+  // Draw tokens
+  words.forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'attn-token';
+    el.textContent = w;
+    el.style.background = colors[i] + '33';
+    el.style.color = colors[i];
+    el.style.border = '2px solid ' + colors[i];
+    tokensEl.appendChild(el);
+  });
+
+  // Draw matrix
+  matrixEl.style.gridTemplateColumns = `repeat(${words.length + 1}, 44px)`;
+
+  // Header row
+  const emptyCell = document.createElement('div');
+  matrixEl.appendChild(emptyCell);
+  words.forEach((w, i) => {
+    const h = document.createElement('div');
+    h.className = 'attn-cell visible';
+    h.style.background = colors[i] + '22';
+    h.style.color = colors[i];
+    h.style.fontSize = '10px';
+    h.textContent = w;
+    matrixEl.appendChild(h);
+  });
+
+  // Attention weights (approximate)
+  const weights = [
+    [0.9, -1, -1],      // "The" only sees itself
+    [0.3, 0.7, -1],     // "cat" sees The and itself
+    [0.1, 0.5, 0.4],    // "sat" sees all previous
+  ];
+
+  const rowLabels = ['The', 'cat', 'sat'];
+
+  let delay = 0;
+  for (let r = 0; r < words.length; r++) {
+    // Row label
+    const label = document.createElement('div');
+    label.className = 'attn-cell visible';
+    label.style.background = colors[r] + '22';
+    label.style.color = colors[r];
+    label.style.fontSize = '10px';
+    label.textContent = rowLabels[r];
+    matrixEl.appendChild(label);
+
+    for (let c = 0; c < words.length; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'attn-cell';
+
+      if (c > r) {
+        cell.classList.add('masked');
+        cell.textContent = '✕';
+      } else {
+        const w = weights[r][c];
+        const alpha = Math.max(w, 0);
+        cell.style.background = `rgba(56,189,248,${alpha * 0.6})`;
+        cell.style.color = '#e2e8f0';
+        cell.textContent = w.toFixed(1);
+      }
+
+      matrixEl.appendChild(cell);
+
+      delay += 80;
+      setTimeout(((c2, r2) => () => {
+        cell.classList.add('visible');
+        if (c2 === r2) {
+          // Highlight corresponding token
+          const tokens = tokensEl.querySelectorAll('.attn-token');
+          tokens.forEach(t => t.classList.remove('highlight'));
+          tokens[r2].classList.add('highlight');
+        }
+      })(c, r), delay);
+    }
+  }
+
+  setTimeout(() => {
+    explain.innerHTML = '<strong>红色 ✕</strong> = 因果遮蔽（不能看未来）<br><strong>蓝色深浅</strong> = 注意力权重（越深 = 越关注）';
+    const tokens = tokensEl.querySelectorAll('.attn-token');
+    tokens.forEach(t => t.classList.remove('highlight'));
+  }, delay + 300);
+}
+
+// ===== Slide 5: RoPE Demo =====
+function runRoPEDemo() {
+  const svg = document.getElementById('rope-svg');
+  const info = document.getElementById('rope-info');
+
+  // Clear old vectors
+  svg.querySelectorAll('.rope-vec').forEach(e => e.remove());
+
+  const cx = 140, cy = 140, r = 100;
+  const positions = 8;
+  const colors = ['#38bdf8','#a78bfa','#34d399','#fb923c','#f472b6','#f87171','#fbbf24','#60a5fa'];
+
+  for (let i = 0; i < positions; i++) {
+    const angle = (i / positions) * Math.PI * 2 - Math.PI / 2;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+
+    // Arrow line
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', cx);
+    line.setAttribute('y1', cy);
+    line.setAttribute('x2', cx); // animate from center
+    line.setAttribute('y2', cy);
+    line.setAttribute('stroke', colors[i]);
+    line.setAttribute('stroke-width', '2.5');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('class', 'rope-vec');
+    svg.appendChild(line);
+
+    // Arrow dot
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', cx);
+    dot.setAttribute('cy', cy);
+    dot.setAttribute('r', '5');
+    dot.setAttribute('fill', colors[i]);
+    dot.setAttribute('class', 'rope-vec');
+    svg.appendChild(dot);
+
+    // Label
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    const lx = cx + (r + 18) * Math.cos(angle);
+    const ly = cy + (r + 18) * Math.sin(angle);
+    text.setAttribute('x', lx);
+    text.setAttribute('y', ly);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'middle');
+    text.setAttribute('fill', colors[i]);
+    text.setAttribute('font-size', '11');
+    text.setAttribute('font-weight', '600');
+    text.setAttribute('class', 'rope-vec');
+    text.textContent = 'pos ' + i;
+    svg.appendChild(text);
+
+    // Animate
+    setTimeout(() => {
+      line.setAttribute('x2', x);
+      line.setAttribute('y2', y);
+      dot.setAttribute('cx', x);
+      dot.setAttribute('cy', y);
+    }, i * 200 + 300);
+  }
+
+  setTimeout(() => {
+    info.innerHTML = '每个位置旋转不同角度<br><strong style="color:var(--accent)">位置 0</strong> 不旋转，<strong style="color:var(--accent2)">位置 1</strong> 旋转一点...<br>两个向量的点积自动包含相对位置信息';
+  }, positions * 200 + 500);
+}
+
+// ===== Slide 6: Block Demo =====
+function runBlockDemo() {
+  const ids = ['bn-0','bc-1','bn-1','bc-2','bn-2','bc-3','bp-1','bc-4','bn-3','bc-5','bn-4','bc-6','bp-2','bc-7','bn-5'];
+  ids.forEach((id, i) => {
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('visible');
+    }, i * 150 + 300);
+  });
+}
+
+// ===== Slide 7: Loss Chart =====
+function runLossDemo() {
+  const canvas = document.getElementById('lossCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth * 2;
+  canvas.height = canvas.offsetHeight * 2;
+  ctx.scale(2, 2);
+  const w = canvas.offsetWidth;
+  const h = canvas.offsetHeight;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Generate loss curve
+  const points = [];
+  const total = 100;
+  for (let i = 0; i < total; i++) {
+    const t = i / total;
+    const base = 4.5 * Math.exp(-3 * t) + 0.3;
+    const noise = (Math.random() - 0.5) * 0.15 * (1 - t * 0.8);
+    points.push({ x: t * (w - 40) + 30, y: (base + noise) / 5 * (h - 30) + 15 });
+  }
+
+  // Axes
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(30, 10);
+  ctx.lineTo(30, h - 15);
+  ctx.lineTo(w - 10, h - 15);
+  ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '10px sans-serif';
+  ctx.fillText('Loss', 4, 16);
+  ctx.fillText('Step', w - 30, h - 2);
+  ctx.fillText('4.5', 6, 20);
+  ctx.fillText('0.3', 10, h - 18);
+
+  // Warmup zone
+  ctx.fillStyle = 'rgba(251,146,60,0.08)';
+  ctx.fillRect(30, 10, (w - 40) * 0.05, h - 25);
+
+  // Animate drawing
+  let i = 0;
+  function drawFrame() {
+    if (i >= points.length) return;
+
+    ctx.beginPath();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.moveTo(points[Math.max(0, i - 1)].x, points[Math.max(0, i - 1)].y);
+    ctx.lineTo(points[i].x, points[i].y);
+    ctx.stroke();
+
+    // Current dot
+    ctx.beginPath();
+    ctx.arc(points[i].x, points[i].y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fill();
+
+    i++;
+    requestAnimationFrame(drawFrame);
+  }
+  drawFrame();
+}
+
+// ===== Slide 8: Generation Demo =====
+function runGenerationDemo() {
+  const container = document.getElementById('gen-demo');
+  const temp = parseFloat(document.getElementById('temp-slider').value);
+
+  const inputTokens = ['The', ' cat', ' sat', ' on'];
+  const genTokens = [' the', ' mat', '.', ' The', ' dog', ' lay', ' on', ' the', ' floor', '.'];
+
+  container.innerHTML = '';
+
+  // Show input tokens
+  inputTokens.forEach((t, i) => {
+    setTimeout(() => {
+      const span = document.createElement('span');
+      span.className = 'gen-token input';
+      span.textContent = t;
+      container.appendChild(span);
+    }, i * 100);
+  });
+
+  // Show cursor
+  setTimeout(() => {
+    const cursor = document.createElement('span');
+    cursor.id = 'gen-cursor';
+    cursor.textContent = '▌';
+    cursor.style.color = 'var(--accent)';
+    container.appendChild(cursor);
+  }, inputTokens.length * 100 + 50);
+
+  // Generate tokens
+  let delay = inputTokens.length * 100 + 200;
+  genTokens.forEach((t, i) => {
+    delay += 150 + Math.random() * temp * 200; // higher temp = slower/more random feel
+    setTimeout(() => {
+      const cursor = document.getElementById('gen-cursor');
+      const span = document.createElement('span');
+      span.className = 'gen-token generated';
+      span.textContent = t;
+      if (cursor) cursor.before(span);
+    }, delay);
+  });
+}
+
+// ===== Slider events =====
+document.getElementById('temp-slider').addEventListener('input', e => {
+  document.getElementById('temp-val').textContent = e.target.value;
+});
+document.getElementById('topp-slider').addEventListener('input', e => {
+  document.getElementById('topp-val').textContent = e.target.value;
+});
+</script>
+
+</body>
+</html>
